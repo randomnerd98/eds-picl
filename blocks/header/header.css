@@ -1,6 +1,9 @@
 /* header and nav layout */
 header .nav-wrapper {
-  background-color: var(--background-color);
+  border-bottom: 1px solid var(--glass-border);
+  background-color: var(--glass-background);
+  box-shadow: 0 6px 24px rgb(35 53 78 / 7%);
+  backdrop-filter: blur(var(--glass-blur));
   width: 100%;
   z-index: 2;
   position: fixed;
@@ -32,7 +35,8 @@ header nav[aria-expanded='true'] {
 
 @media (width >= 900px) {
   header .nav-wrapper {
-    position: relative;
+    position: fixed;
+    top: 0;
   }
 
   header nav {
@@ -67,7 +71,7 @@ header nav .nav-hamburger button {
   border: 0;
   border-radius: 0;
   padding: 0;
-  background-color: var(--background-color);
+  background-color: transparent;
   color: inherit;
   overflow: initial;
   text-overflow: initial;
@@ -270,4 +274,22 @@ header nav .nav-sections .nav-drop > button[aria-expanded='false'] + ul {
 /* tools */
 header nav .nav-tools {
   grid-area: tools;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+header nav .nav-tools .nav-account:any-link {
+  display: inline-block;
+  padding: 6px 16px;
+  border: 1px solid currentcolor;
+  border-radius: 999px;
+  font-size: var(--body-font-size-xs);
+  font-weight: 500;
+  white-space: nowrap;
+  text-decoration: none;
+}
+
+header nav .nav-tools .nav-account:hover {
+  color: var(--link-hover-color);
 }
