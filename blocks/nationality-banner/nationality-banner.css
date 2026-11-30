@@ -1,0 +1,23 @@
+.nationality-banner.has-personalized-banners {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 16px;
+}
+
+.nationality-banner.has-personalized-banners > a {
+  display: block;
+}
+
+.nationality-banner.has-personalized-banners img {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  height: auto;
+  border-radius: 12px;
+}
+
+@media (width >= 600px) {
+  .nationality-banner.has-personalized-banners {
+    grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  }
+}

@@ -148,7 +148,12 @@ async function handleRegister(data) {
     password: data.password,
     data: profile,
   });
-  const user = { email: data.email, firstName: profile.firstName, lastName: profile.lastName };
+  const user = {
+    email: data.email,
+    firstName: profile.firstName,
+    lastName: profile.lastName,
+    nationality: profile.nationality || '',
+  };
   sendXdmEvent({
     eventType: 'userAccount.signup',
     producedBy: 'self',
@@ -168,6 +173,7 @@ async function handleLogin(data) {
     email: json.user?.email || data.email,
     firstName: meta.firstName || '',
     lastName: meta.lastName || '',
+    nationality: meta.nationality || '',
   };
   sendXdmEvent({
     eventType: 'userAccount.login',
