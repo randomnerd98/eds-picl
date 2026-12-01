@@ -2,6 +2,24 @@ import { getUser } from '../../scripts/user.js';
 
 const DECISION_TIMEOUT = 1500;
 
+function waitForAlloy(deadline) {
+  return new Promise((resolve) => {
+    function check() {
+      if (typeof window.alloy === 'function') {
+        resolve(true);
+        return;
+      }
+      const remaining = deadline - Date.now();
+      if (remaining <= 0) {
+        resolve(false);
+        return;
+      }
+      window.setTimeout(check, Math.min(50, remaining));
+    }
+    check();
+  });
+}
+
 function safeUrl(value) {
   if (typeof value !== 'string' || !value.trim()) return null;
   try {
@@ -74,7 +92,10 @@ function notifyDisplay(proposition) {
 export default async function decorate(block) {
   const user = getUser();
   const nationality = typeof user?.nationality === 'string' ? user.nationality.trim().toUpperCase() : '';
-  if (!user || !nationality || typeof window.alloy !== 'function') return;
+  if (!user || !nationality) return;
+
+  const deadline = Date.now() + DECISION_TIMEOUT;
+  if (!await waitForAlloy(deadline) || typeof window.alloy !== 'function') return;
 
   // Runs post-login and requires a Target XT activity for the nationality-banner decision scope.
   // The decision may arrive after initial render, so a brief swap is possible.
@@ -84,6 +105,11 @@ export default async function decorate(block) {
   let timedOut = false;
   let rendered = false;
   try {
+    const remaining = deadline - Date.now();
+    if (remaining <= 0) {
+      timedOut = true;
+      return;
+    }
     const response = await Promise.race([
       window.alloy('sendEvent', {
         renderDecisions: false,
@@ -94,7 +120,7 @@ export default async function decorate(block) {
         timeoutId = window.setTimeout(() => {
           timedOut = true;
           resolve(null);
-        }, DECISION_TIMEOUT);
+        }, remaining);
       }),
     ]);
 
