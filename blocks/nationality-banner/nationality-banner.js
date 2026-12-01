@@ -1,22 +1,22 @@
 import { getUser } from '../../scripts/user.js';
 
-const DECISION_TIMEOUT = 1500;
+const ALLOY_WAIT_MS = 10000; // consent-gated Web SDK can load late; wait generously
+const DECISION_TIMEOUT = 2000; // separate budget for the Target decision call
 
-function waitForAlloy(deadline) {
+function waitForAlloy(timeout) {
   return new Promise((resolve) => {
-    function check() {
+    const start = Date.now();
+    (function check() {
       if (typeof window.alloy === 'function') {
         resolve(true);
         return;
       }
-      const remaining = deadline - Date.now();
-      if (remaining <= 0) {
+      if (Date.now() - start >= timeout) {
         resolve(false);
         return;
       }
-      window.setTimeout(check, Math.min(50, remaining));
-    }
-    check();
+      window.setTimeout(check, 100);
+    }());
   });
 }
 
@@ -73,11 +73,7 @@ function notifyDisplay(proposition) {
     Promise.resolve(window.alloy('sendEvent', {
       xdm: {
         eventType: 'decisioning.propositionDisplay',
-        _experience: {
-          decisioning: {
-            propositions: [proposition],
-          },
-        },
+        _experience: { decisioning: { propositions: [proposition] } },
       },
     })).catch((error) => {
       // eslint-disable-next-line no-console
@@ -91,57 +87,43 @@ function notifyDisplay(proposition) {
 
 export default async function decorate(block) {
   const user = getUser();
-  const nationality = typeof user?.nationality === 'string' ? user.nationality.trim().toUpperCase() : '';
+  const nationality = typeof user?.nationality === 'string'
+    ? user.nationality.trim().toUpperCase() : '';
   if (!user || !nationality) return;
 
-  const deadline = Date.now() + DECISION_TIMEOUT;
-  if (!await waitForAlloy(deadline) || typeof window.alloy !== 'function') return;
+  // Wait for the (consent-gated, late-loading) Web SDK on its own generous budget,
+  // independent of the decision timeout. This is the fix for "the call never fires":
+  // the block used to decorate before Alloy was ready and give up within ~1.5s.
+  if (!await waitForAlloy(ALLOY_WAIT_MS) || typeof window.alloy !== 'function') return;
 
-  // Runs post-login and requires a Target XT activity for the nationality-banner decision scope.
-  // The decision may arrive after initial render, so a brief swap is possible.
+  // Runs post-login; a brief content swap is possible if the decision arrives after paint.
   block.classList.add('personalization-container');
 
-  let timeoutId;
-  let timedOut = false;
   let rendered = false;
   try {
-    const remaining = deadline - Date.now();
-    if (remaining <= 0) {
-      timedOut = true;
-      return;
-    }
     const response = await Promise.race([
       window.alloy('sendEvent', {
         renderDecisions: false,
         decisionScopes: ['nationality-banner'],
         data: { __adobe: { target: { 'profile.nationality': nationality } } },
       }),
-      new Promise((resolve) => {
-        timeoutId = window.setTimeout(() => {
-          timedOut = true;
-          resolve(null);
-        }, remaining);
+      new Promise((_, reject) => {
+        setTimeout(() => reject(new Error('decision timeout')), DECISION_TIMEOUT);
       }),
     ]);
 
-    if (timedOut) {
-      // eslint-disable-next-line no-console
-      console.warn('Nationality banner Target decision timed out');
-      return;
-    }
-
-    const proposition = response?.propositions?.[0];
+    const proposition = response?.propositions?.find((p) => p.scope === 'nationality-banner')
+      || response?.propositions?.[0];
     const banners = parseBanners(proposition?.items?.[0]?.data?.content);
-    if (!proposition || !banners?.length) return;
-
-    renderBanners(block, banners);
-    rendered = true;
-    notifyDisplay(proposition);
+    if (proposition && banners?.length) {
+      renderBanners(block, banners);
+      rendered = true;
+      notifyDisplay(proposition);
+    }
   } catch (error) {
     // eslint-disable-next-line no-console
-    console.error('Nationality banner Target decision failed', error);
+    console.warn('Nationality banner: no decision applied', error);
   } finally {
-    window.clearTimeout(timeoutId);
     if (!rendered) block.classList.remove('personalization-container');
   }
 }
