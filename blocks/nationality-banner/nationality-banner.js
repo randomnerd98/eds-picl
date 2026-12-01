@@ -86,6 +86,7 @@ function notifyDisplay(proposition) {
 }
 
 export default async function decorate(block) {
+  console.log('decorate', typeof window.alloy, getUser())
   const user = getUser();
   const nationality = typeof user?.nationality === 'string'
     ? user.nationality.trim().toUpperCase() : '';
