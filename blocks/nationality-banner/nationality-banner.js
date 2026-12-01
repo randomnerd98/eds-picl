@@ -95,8 +95,9 @@ export default async function decorate(block) {
   // Wait for the (consent-gated, late-loading) Web SDK on its own generous budget,
   // independent of the decision timeout. This is the fix for "the call never fires":
   // the block used to decorate before Alloy was ready and give up within ~1.5s.
-  if (!await waitForAlloy(ALLOY_WAIT_MS) || typeof window.alloy !== 'function') return;
-
+ const ready = await waitForAlloy(ALLOY_WAIT_MS);
+console.log('nationality-banner: alloy ready?', ready, typeof window.alloy);
+if (!ready || typeof window.alloy !== 'function') return;
   // Runs post-login; a brief content swap is possible if the decision arrives after paint.
   block.classList.add('personalization-container');
 
