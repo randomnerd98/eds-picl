@@ -1,22 +1,48 @@
 import { getUser } from '../../scripts/user.js';
 
-const ALLOY_WAIT_MS = 10000; // consent-gated Web SDK can load late; wait generously
+const ALLOY_WAIT_MS = 30000;
+const ALLOY_POLL_INTERVAL_MS = 200;
 const DECISION_TIMEOUT = 2000; // separate budget for the Target decision call
 
-function waitForAlloy(timeout) {
+function waitForAlloy(maxWait) {
   return new Promise((resolve) => {
     const start = Date.now();
-    (function check() {
+    let timerId;
+    let settled = false;
+    let onConsentUpdate;
+
+    const finish = (ready) => {
+      if (settled) return;
+      settled = true;
+      window.clearTimeout(timerId);
+      window.removeEventListener('consent.update', onConsentUpdate);
+      resolve(ready);
+    };
+
+    const poll = () => {
       if (typeof window.alloy === 'function') {
-        resolve(true);
+        finish(true);
         return;
       }
-      if (Date.now() - start >= timeout) {
-        resolve(false);
+      const remaining = maxWait - (Date.now() - start);
+      if (remaining <= 0) {
+        finish(false);
         return;
       }
-      window.setTimeout(check, 100);
-    }());
+      timerId = window.setTimeout(poll, Math.min(ALLOY_POLL_INTERVAL_MS, remaining));
+    };
+
+    onConsentUpdate = (event) => {
+      if (event.detail?.consented) {
+        window.clearTimeout(timerId);
+        poll();
+      } else if (event.detail?.consented === false) {
+        finish(false);
+      }
+    };
+
+    window.addEventListener('consent.update', onConsentUpdate);
+    poll();
   });
 }
 
@@ -86,21 +112,18 @@ function notifyDisplay(proposition) {
 }
 
 export default async function decorate(block) {
-  console.log('decorate', typeof window.alloy, getUser())
   const user = getUser();
   const nationality = typeof user?.nationality === 'string'
     ? user.nationality.trim().toUpperCase() : '';
   if (!user || !nationality) return;
 
-  // Wait for the (consent-gated, late-loading) Web SDK on its own generous budget,
-  // independent of the decision timeout. This is the fix for "the call never fires":
-  // the block used to decorate before Alloy was ready and give up within ~1.5s.
- const ready = await waitForAlloy(ALLOY_WAIT_MS);
-console.log('nationality-banner: alloy ready?', ready, typeof window.alloy);
-if (!ready || typeof window.alloy !== 'function') return;
+  const ready = await waitForAlloy(ALLOY_WAIT_MS);
+  if (!ready || typeof window.alloy !== 'function') return;
+
   // Runs post-login; a brief content swap is possible if the decision arrives after paint.
   block.classList.add('personalization-container');
 
+  let timeoutId;
   let rendered = false;
   try {
     const response = await Promise.race([
@@ -110,7 +133,7 @@ if (!ready || typeof window.alloy !== 'function') return;
         data: { __adobe: { target: { 'profile.nationality': nationality } } },
       }),
       new Promise((_, reject) => {
-        setTimeout(() => reject(new Error('decision timeout')), DECISION_TIMEOUT);
+        timeoutId = window.setTimeout(() => reject(new Error('decision timeout')), DECISION_TIMEOUT);
       }),
     ]);
 
@@ -126,6 +149,7 @@ if (!ready || typeof window.alloy !== 'function') return;
     // eslint-disable-next-line no-console
     console.warn('Nationality banner: no decision applied', error);
   } finally {
+    window.clearTimeout(timeoutId);
     if (!rendered) block.classList.remove('personalization-container');
   }
 }
