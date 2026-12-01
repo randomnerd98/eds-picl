@@ -111,13 +111,15 @@ function notifyDisplay(proposition) {
   }
 }
 
-export default async function decorate(block) {
-  const user = getUser();
-  const nationality = typeof user?.nationality === 'string'
-    ? user.nationality.trim().toUpperCase() : '';
-  if (!user || !nationality) return;
-
+async function personalize(block, nationality) {
+  const waitStarted = performance.now();
   const ready = await waitForAlloy(ALLOY_WAIT_MS);
+  // eslint-disable-next-line no-console
+  console.info('[nationality-banner] Alloy readiness', {
+    ready,
+    type: typeof window.alloy,
+    waitedMs: Math.round(performance.now() - waitStarted),
+  });
   if (!ready || typeof window.alloy !== 'function') return;
 
   // Runs post-login; a brief content swap is possible if the decision arrives after paint.
@@ -126,6 +128,8 @@ export default async function decorate(block) {
   let timeoutId;
   let rendered = false;
   try {
+    // eslint-disable-next-line no-console
+    console.info('[nationality-banner] Requesting Target scope');
     const response = await Promise.race([
       window.alloy('sendEvent', {
         renderDecisions: false,
@@ -137,6 +141,10 @@ export default async function decorate(block) {
       }),
     ]);
 
+    // eslint-disable-next-line no-console
+    console.info('[nationality-banner] Target response', {
+      propositionCount: response?.propositions?.length || 0,
+    });
     const proposition = response?.propositions?.find((p) => p.scope === 'nationality-banner')
       || response?.propositions?.[0];
     const banners = parseBanners(proposition?.items?.[0]?.data?.content);
@@ -147,9 +155,28 @@ export default async function decorate(block) {
     }
   } catch (error) {
     // eslint-disable-next-line no-console
-    console.warn('Nationality banner: no decision applied', error);
+    console.warn('[nationality-banner] Target request failed', error);
   } finally {
     window.clearTimeout(timeoutId);
     if (!rendered) block.classList.remove('personalization-container');
   }
+}
+
+export default async function decorate(block) {
+  const user = getUser();
+  const nationality = typeof user?.nationality === 'string'
+    ? user.nationality.trim().toUpperCase() : '';
+  // eslint-disable-next-line no-console
+  console.info('[nationality-banner] Decorate', {
+    alloyReady: typeof window.alloy === 'function',
+    hasUser: !!user,
+    hasNationality: !!nationality,
+  });
+  if (!user || !nationality) return;
+
+  // loadDelayed() initializes consent and Alloy after block decoration finishes.
+  personalize(block, nationality).catch((error) => {
+    // eslint-disable-next-line no-console
+    console.error('Nationality banner personalization failed', error);
+  });
 }
