@@ -128,7 +128,6 @@ async function personalize(block, nationality) {
   let timeoutId;
   let rendered = false;
   try {
-    // eslint-disable-next-line no-console
     console.info('[nationality-banner] Requesting Target scope');
     const response = await Promise.race([
       window.alloy('sendEvent', {

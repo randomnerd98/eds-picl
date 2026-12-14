@@ -1,4 +1,4 @@
-const STORAGE_KEY = 'lululu-user';
+const STORAGE_KEY = 'picl-user';
 
 export function getUser() {
   try {
